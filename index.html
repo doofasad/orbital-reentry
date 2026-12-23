@@ -153,6 +153,48 @@ function drawPlate(name,z,px,py,rot){
   ctx.save();ctx.translate(W/2+px,H/2+py);if(rot)ctx.rotate(rot);
   ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();
 }
+function blob(cx,cy,rx,ry,col,a){
+  if(rx<=0||ry<=0)return;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(1,Math.max(0.02,ry/rx));
+  const g=ctx.createRadialGradient(0,0,0,0,0,rx);
+  g.addColorStop(0,"rgba("+col+","+a+")");
+  g.addColorStop(.55,"rgba("+col+","+(a*0.4).toFixed(3)+")");
+  g.addColorStop(1,"rgba("+col+",0)");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,rx,0,7);ctx.fill();ctx.restore();
+}
+function seaPlane(z,py){
+  const im=IMG.ocean; if(!im||!im.complete)return H*0.60;
+  const s=Math.max(W/im.width,H/im.height)*z, h=im.height*s;
+  const hy=H/2+py-h/2+h*0.620;
+  const g=ctx.createLinearGradient(0,hy,0,H);
+  g.addColorStop(0,"rgba(16,32,46,.26)");g.addColorStop(.4,"rgba(10,24,36,.40)");g.addColorStop(1,"rgba(5,12,20,.56)");
+  ctx.fillStyle=g;ctx.fillRect(0,hy,W,H-hy);
+  ctx.save();ctx.globalCompositeOperation="lighter";
+  for(let i=0;i<34;i++){
+    const p=i/34, y=hy+Math.pow(p,1.7)*(H-hy);
+    const w=W*(0.03+p*0.13)*(0.7+0.3*Math.sin(i*1.7));
+    const x=W*0.62+Math.sin(i*2.3)*W*0.018;
+    ctx.fillStyle="rgba(255,232,196,"+(0.05*(1-p*0.5)).toFixed(3)+")";
+    ctx.fillRect(x-w/2,y,w,Math.max(1,1+p*2));
+  }
+  ctx.restore();
+  ctx.strokeStyle="rgba(206,226,240,.10)";ctx.lineWidth=1;
+  for(let i=1;i<26;i++){
+    const p=i/26, y=hy+Math.pow(p,2.1)*(H-hy);
+    ctx.beginPath();
+    for(let x=0;x<=W;x+=24){
+      const yy=y+Math.sin(x*0.012+i*1.3)*(1+p*3);
+      if(x===0)ctx.moveTo(x,yy);else ctx.lineTo(x,yy);
+    }
+    ctx.stroke();
+  }
+  const hz=ctx.createLinearGradient(0,hy-H*0.14,0,hy+H*0.02);
+  hz.addColorStop(0,"rgba(9,24,38,0)");hz.addColorStop(.70,"rgba(9,24,38,.50)");hz.addColorStop(1,"rgba(9,24,38,.80)");
+  ctx.fillStyle=hz;ctx.fillRect(0,hy-H*0.14,W,H*0.16);
+  ctx.strokeStyle="rgba(232,242,250,.18)";ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(0,hy);ctx.lineTo(W,hy);ctx.stroke();
+  return hy;
+}
 function starField(t){ // live twinkle over the plate
   ctx.save();
   for(let i=0;i<90;i++){
@@ -239,6 +281,11 @@ function frame(now){
     ctx.save();ctx.globalAlpha=Math.min(1,f*1.15);
     drawPlate(B.plate,B.zoom[0],B.pan[0]*W,B.pan[1]*H,0);ctx.restore();
   }
+  let seaY=null;
+  if(b>=2.9){
+    const pA=(A.plate==="ocean")?A:B;
+    seaY=seaPlane(pA.zoom[0],pA.pan[1]*H);
+  }
   if(b<1.6) starField(t);
 
   const cx=W*0.5, cy=H*0.42;
@@ -295,6 +342,7 @@ function frame(now){
       const y=H*(0.40+0.16*k), s=Math.min(W,H)*0.030;
       const sway=Math.sin(t*0.0013)*W*0.008;
       const R=s*3.2;
+      ctx.save();ctx.globalAlpha=Math.max(0,1-(b-4.88)*6);
       for(let q=-2;q<=2;q++){
         if(q===0)continue;
         const qx=cx+q*R*0.52+sway*(1+Math.abs(q)*0.1);
@@ -302,17 +350,27 @@ function frame(now){
         lines(qx,y-R*1.75,cx+sway*0.4,y-s*0.9,3,R*0.42);
       }
       capsule(cx+sway*0.4,y,s,sway*0.0004);
-    }
-    if(b>4.6){ // splashdown: rings + capsule in water
-      const y=H*0.56, s=Math.min(W,H)*0.030;
-      capsule(cx,y,s,0);
-      ctx.save();
-      for(let k=0;k<4;k++){
-        const p=((t*0.00035)+k*0.25)%1;
-        ctx.beginPath();ctx.ellipse(cx,y+s*0.55,s*(1.6+p*7),s*(0.34+p*1.5),0,0,7);
-        ctx.strokeStyle="rgba(226,240,250,"+(0.30*(1-p)).toFixed(3)+")";ctx.lineWidth=1.2;ctx.stroke();
-      }
       ctx.restore();
+    }
+    if(b>4.88){ // splashdown: rings + capsule in water
+      const k=Math.min(1,(b-4.88)/0.12);
+      const hy=(seaY!==null)?seaY:H*0.60;
+      const y=hy+H*0.085, s=Math.min(W,H)*(W<560?0.058:0.044);
+      ctx.save();ctx.beginPath();ctx.rect(0,hy-1,W,H-hy+1);ctx.clip();
+      for(let q=0;q<4;q++){
+        const p=((t*0.00030)+q*0.25)%1;
+        const rx=s*(1.1+p*7.5);
+        ctx.beginPath();ctx.ellipse(cx,y+2,rx,rx*0.17,0,0,7);
+        ctx.strokeStyle="rgba(226,240,250,"+(0.34*(1-p)*k).toFixed(3)+")";ctx.lineWidth=1.3;ctx.stroke();
+      }
+      blob(cx,y+2,s*2.4,s*0.46,"4,10,16",0.5*k);
+      ctx.save();ctx.globalAlpha=0.15*k;
+      ctx.translate(cx,y);ctx.scale(1,-0.5);ctx.translate(-cx,-y);
+      capsule(cx,y,s,0);
+      ctx.restore();
+      ctx.restore();
+      capsule(cx,y,s,0);
+      blob(cx,y+2,s*1.5,s*0.22,"222,240,252",0.18*k);
     }
   }
 
