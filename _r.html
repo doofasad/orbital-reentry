@@ -342,7 +342,7 @@ function frame(now){
       const y=H*(0.40+0.16*k), s=Math.min(W,H)*0.030;
       const sway=Math.sin(t*0.0013)*W*0.008;
       const R=s*3.2;
-      ctx.save();ctx.globalAlpha=Math.max(0,1-(b-4.88)*6);
+      ctx.save();ctx.globalAlpha=Math.max(0,1-(b-4.88)*9);
       for(let q=-2;q<=2;q++){
         if(q===0)continue;
         const qx=cx+q*R*0.52+sway*(1+Math.abs(q)*0.1);
@@ -407,5 +407,5 @@ function frame(now){
 }
 requestAnimationFrame(frame);
 </script>
-<script>setTimeout(()=>{target=4.7;beatFloat=4.7;},60)</script></body>
+<script>setTimeout(()=>{target=5;beatFloat=5;},60)</script></body>
 </html>
