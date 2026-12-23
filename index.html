@@ -25,7 +25,7 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .ui{position:fixed;z-index:3;pointer-events:none}
 /* top bar */
 .top{top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;
-  padding:18px 20px 0;gap:16px}
+  padding:calc(18px + env(safe-area-inset-top,0px)) 20px 0;gap:16px}
 .brand{display:flex;flex-direction:column;gap:5px}
 .brand b{font-weight:600;letter-spacing:.30em;font-size:10.5px;text-transform:uppercase}
 .brand span{font-size:10px;letter-spacing:.16em;color:var(--dim)}
@@ -42,8 +42,9 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .rail .v i{font-style:normal;color:var(--dim);font-size:10px;margin-left:3px}
 .rail .v.hot{color:var(--amber)}
 /* phase list */
-.phases{left:20px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:0;background:rgba(4,7,12,.42);backdrop-filter:blur(3px);padding:4px 12px;border-radius:2px}
-.ph{display:flex;gap:10px;align-items:baseline;padding:6px 0;opacity:.45}
+.phases{left:20px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:0;background:rgba(4,7,12,.42);backdrop-filter:blur(3px);padding:4px 12px;border-radius:2px;pointer-events:auto}
+.ph{display:flex;gap:10px;align-items:baseline;padding:6px 0;opacity:.45;cursor:pointer;transition:opacity .2s}
+.ph:hover{opacity:.85}
 .ph .n{font-size:9px;color:var(--dim);width:18px}
 .ph .t{font-size:10px;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap}
 .ph .bar{width:26px;height:1px;background:currentColor;transform-origin:left;transform:scaleX(0);transition:transform .4s}
@@ -51,7 +52,7 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .ph.on .bar{transform:scaleX(1);background:var(--amber)}
 .ph.on .t{color:#fff}
 /* caption */
-.cap{left:20px;bottom:22px;width:min(560px,calc(100vw - 40px))}
+.cap{left:20px;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100vw - 240px))}
 .cap .stack{position:relative;height:clamp(112px,17vh,150px)}
 .cap .item{position:absolute;left:0;right:0;bottom:0;opacity:0}
 .cap .idx{font-size:9.5px;letter-spacing:.24em;color:var(--amber);margin-bottom:8px}
@@ -59,6 +60,11 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .cap h1,.cap p,.cap .idx{text-shadow:0 1px 18px rgba(2,4,8,.95),0 1px 3px rgba(2,4,8,.9)}
 .cap p{margin:10px 0 0;font-size:clamp(11px,1.15vw,13px);line-height:1.55;color:#c3ccd6;letter-spacing:.02em}
 .cap p b{color:#fff;font-weight:500}
+/* flight console controls */
+.ctrl{right:16px;bottom:calc(22px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;pointer-events:auto;z-index:5}
+.ctrl button{height:32px;padding:0 11px;border-radius:2px;border:1px solid var(--line);background:rgba(4,7,12,.72);color:var(--ink);font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;backdrop-filter:blur(4px);transition:border-color .2s,background .2s,color .2s}
+.ctrl button:hover{border-color:rgba(233,238,244,.4)}
+.ctrl button[aria-pressed="true"]{background:var(--amber);border-color:var(--amber);color:#090b10;font-weight:600}
 /* scroll */
 .spacer{position:relative;z-index:0}
 .spacer section{height:100vh}
@@ -71,9 +77,10 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
   .rail{right:10px;width:112px}
   .rail .v{font-size:11px}
   .rail .row{padding:5px 0}
-  .cap{left:14px;right:14px;bottom:16px;width:auto;max-width:none}
+  .cap{left:14px;right:14px;bottom:calc(54px + env(safe-area-inset-bottom,0px));width:auto;max-width:none}
   .cap .stack{height:clamp(104px,19vh,136px)}
-  .top{padding:12px 14px 0}
+  .ctrl{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .top{padding:calc(12px + env(safe-area-inset-top,0px)) 14px 0}
   .brand span{display:none}
   .hint{display:none}
 }
@@ -101,6 +108,10 @@ body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 <div class="ui phases" id="phases"></div>
 
 <div class="ui cap"><div class="stack" id="capStack"></div></div>
+<div class="ui ctrl">
+  <button id="autoBtn" type="button" aria-pressed="false">▶ AUTO</button>
+  <button id="sndBtn" type="button" aria-pressed="false">♪ SOUND</button>
+</div>
 
 <div class="spacer" id="spacer"></div>
 
@@ -403,9 +414,82 @@ function frame(now){
   document.getElementById('vG').innerHTML=(g.toFixed(1))+'<i>g</i>';
   document.getElementById('vRng').innerHTML=fmt(Math.round(rng))+'<i>km</i>';
 
+  if(window.__orbAudio)window.__orbAudio(b);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// ---- Auto-descent, clickable phases & Web Audio flight soundscape
+(function(){
+  const autoBtn=document.getElementById('autoBtn');
+  const sndBtn=document.getElementById('sndBtn');
+  const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let autoOn=false,autoLast=0;
+  function maxS(){return Math.max(1,document.documentElement.scrollHeight-innerHeight);}
+  function setAuto(on){
+    autoOn=!!on;
+    autoBtn.setAttribute('aria-pressed',autoOn?'true':'false');
+    autoBtn.textContent=autoOn?'❚❚ PAUSE':'▶ AUTO';
+    if(autoOn){
+      autoLast=performance.now();
+      if(scrollY>=maxS()-4)scrollTo(0,0);
+      requestAnimationFrame(tick);
+    }
+  }
+  function tick(now){
+    if(!autoOn)return;
+    const dt=Math.min(0.05,(now-autoLast)/1000);autoLast=now;
+    const ms=maxS(),cur=scrollY||0,step=ms*0.016*dt;
+    if(cur+step>=ms){scrollTo(0,ms);setAuto(false);return;}
+    scrollTo(0,cur+step);
+    requestAnimationFrame(tick);
+  }
+  autoBtn.addEventListener('click',()=>setAuto(!autoOn));
+  addEventListener('wheel',()=>{if(autoOn)setAuto(false);},{passive:true});
+  addEventListener('touchmove',()=>{if(autoOn)setAuto(false);},{passive:true});
+
+  phItems.forEach((el,k)=>{
+    el.addEventListener('click',()=>{
+      setAuto(false);
+      scrollTo({top:(k/(BEATS.length-1))*maxS(),behavior:reduced?'auto':'smooth'});
+    });
+  });
+
+  let actx=null,master=null,filter=null,ng=null,soundOn=false;
+  function initAudio(){
+    if(actx)return;
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    actx=new C();master=actx.createGain();master.gain.value=0;master.connect(actx.destination);
+    const osc=actx.createOscillator(),dg=actx.createGain();
+    osc.type='sine';osc.frequency.value=52;dg.gain.value=0.22;osc.connect(dg);dg.connect(master);osc.start();
+    const buf=actx.createBuffer(1,actx.sampleRate*2,actx.sampleRate),ch=buf.getChannelData(0);
+    let last=0;for(let i=0;i<ch.length;i++){last=(last+0.03*(Math.random()*2-1))/1.03;ch[i]=last*3.2;}
+    const src=actx.createBufferSource();src.buffer=buf;src.loop=true;
+    filter=actx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=260;
+    ng=actx.createGain();ng.gain.value=0.05;
+    src.connect(filter);filter.connect(ng);ng.connect(master);src.start();
+  }
+  function setSound(on){
+    soundOn=!!on;if(soundOn)initAudio();
+    if(actx&&actx.state==='suspended')actx.resume();
+    if(master)master.gain.setTargetAtTime(soundOn?0.4:0,actx.currentTime,0.22);
+    sndBtn.setAttribute('aria-pressed',soundOn?'true':'false');
+    sndBtn.textContent=soundOn?'♪ ON':'♪ SOUND';
+  }
+  sndBtn.addEventListener('click',()=>setSound(!soundOn));
+  window.__orbAudio=function(b){
+    if(!soundOn||!actx||!filter||!ng)return;
+    const plasma=Math.max(0,1-Math.abs(b-2.4)*1.1);
+    const chute=b>3&&b<5?0.6:0;
+    const splash=b>=4.8?0.5:0;
+    filter.frequency.setTargetAtTime(200+plasma*1700+chute*500,actx.currentTime,0.1);
+    ng.gain.setTargetAtTime(0.03+plasma*0.35+chute*0.14+splash*0.11,actx.currentTime,0.1);
+  };
+  addEventListener('keydown',(e)=>{
+    if(e.code==='Space'){e.preventDefault();setAuto(!autoOn);}
+    else if(e.key==='m'||e.key==='M')setSound(!soundOn);
+  });
+})();
 </script>
 </body>
 </html>
